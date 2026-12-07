@@ -2,7 +2,7 @@
 --the historical 6-month minimum range.
 WITH constants AS (
     -- 1. Define target date once
-    SELECT '2026-06-20' AS target_date
+    SELECT '2026-07-31' AS target_date
 ),
 ordered_dates AS (
     -- 2. Pull only the required 150 trading days
@@ -58,5 +58,5 @@ SELECT
 FROM squeezes s
 CROSS JOIN constants c
 WHERE s.range20 <= s.min_range126 * 1.05
-AND s.trade_date >= "2026-06-01"
+AND s.trade_date >= "2026-07-15"
 ORDER BY s.range20;

@@ -37,8 +37,13 @@ def main():
     df['delivery_spike'] = df['deliv_qty'] > 5 * df['del_ma20']
 
     latest = df.groupby('symbol').tail(1)
-    candidates = latest[latest['delivery_spike']][["trade_date", "symbol","close_price", "deliv_qty", "del_ma20"]]
+    #candidates = latest[latest['delivery_spike']][["trade_date", "symbol","close_price", "deliv_per","deliv_qty", "del_ma20"]]
+    candidates = latest.loc[
+        latest['delivery_spike'],
+        ["trade_date", "symbol", "close_price", "deliv_per", "deliv_qty", "del_ma20"]
+    ].copy()
     
+    candidates['deliv_per'] = candidates['deliv_per'].map(lambda x: f"{x:g}%")
     candidates.to_csv(Config.TMP_DIR/'deliverSpike.csv', index=False)
 
 if __name__ == "__main__":

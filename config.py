@@ -1,9 +1,5 @@
 from pathlib import Path
 
-
-from pathlib import Path
-
-
 class Config:
     """
     Central configuration for Bhavcopy Downloader
@@ -23,6 +19,7 @@ class Config:
     BHAV_BACKUP_DIR = BASE_OUTPUT_DIR / "backup"
     BHAV_WATCH_FILE = BASE_OUTPUT_DIR / "watch/watch.csv"
     TMP_DIR =  BASE_OUTPUT_DIR / "tmp"
+    OC_DIR = BASE_OUTPUT_DIR / "OptionChain"
 
     BHAV_DB_DIR = ROOT_DIR / "db"
     BHAV_DB_FILE_PATH = BHAV_DB_DIR / "main.db"

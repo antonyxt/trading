@@ -1,0 +1,215 @@
+https://www.youtube.com/watch?v=YSIndIqVzO8
+Spread : High - low
+AVG Spread: 60 days spread (three months or one quater)
+HiSpread: Spread > 1.5 of avgSpread
+Lo Spread : Spread < 0.7 of avg Spread
+
+AVG Vol : average of volume for 60 days
+HiVOl: volume > 1.5 of avg Vol
+loVol: volume < 0.7 of avgVol
+upClose: price close upside of the spread
+likewise we have MidClose & LowClose
+
+SelliingPressure = High - Close
+BuyingPressure = Close - Low
+
+1. (SOW)Up Thrust Bar(UT): Weakness bar
+   - wide spread bar(HiSpread)
+   - Closing at(near ) low
+   - High Volume
+   - Happens after up move, moving into new territory
+   - mostly happen after wide spread hiVol bar
+
+2. (SOW)PSUEDO UP Thrust Bar(PUT): Samr as Up Thrust BAr but volume is not very high
+   - indication of weakness
+   
+3. (SoW)Effort To Fall Bar
+   - wide spread bar(HiSpread)
+   - Closing at(near ) low
+   - High Volume
+   - happens in down move/ start of a mark down phase/ Distribution range
+Next bar can negate the weakness if it is an up bar closing high volume
+
+4. (SoW) Buying Climax
+   Wide spread bar with ultra high volume after a good up move closing at the top
+
+5. (SoW) Two Bar Reversal
+   - current bar is highest of previous bars may be 4
+   - Also engulf previous bars and closes below
+   - volumes are high or aove average
+
+Trade ideas
+when Effort to Up bar with volumne and breaking the price rejection zone its a indication about developmet
+if next bar is still high volume with small spready means something is going to happen, we can enter next bar
+mostly here will be retset but it it is with low volumen we are happy to hold or add up otherwise think about tight SL
+
+===========================================================================================================================
+Volume Spreas Analysis- series
+
+avgSpread: H-L (for 60 days)
+hiSpread/wideSpread > 1.5 * avgSpread
+loSpread/narrowSpread < 0.7 * avgSpread
+
+upClose : close happens top 30 % of spread
+loClose : close happens bottom 30 % of spread
+midClose: coles in between 30-70% of the bar
+
+with the above definitions we will interpret a Bar/Candle is VSA perspective called VSA tools
+
+These VSA tools are meaningfull only in particular place of the BAR in overall market architecture
+
+I. Signs Of Weakness (SoW)
+   1. Up Thrust Bar(UT)
+	- common and efffective signal
+	- wide spread bar(HiSpread)
+	- Closing at(near ) low
+	- High Volume
+	- Happens after up move, moving into new territory
+	- mostly happen after wide spread hiVol bar
+	What to look for:
+	- if next bar is a down Bar confirms the weakness, higher the volume/wider the spread more profind the weakness
+	- if next bar is a up bar, weakness negated, higher the volume/wider the spread will add strength
+	- high and Low of UT is also important and showcase selling/buying strength
+	- also check the background strength, subsequence move depends on this
+	
+   2. Psuedo UP Thrust Bar(PUT)
+	- not effective but still weakness`
+	- normally happens in the fringes of previously known supply area
+	- rarely happens in new territory
+	- same as UT bar but not much volume
+	
+   3. Effort To Fall Bar or Effort To Move Down (ED)
+    - wide spread bar
+	- opening near or at High
+	- Closing near or at Low
+	- Above average or high volume
+	- Happens at down move/ start of a markdown phase / Distribution range
+   Interpretations :
+    - smart money is pushing price down
+	- Relentless selling seens from start of session
+	- wider the spread or higher the volumen implies more the weakness
+	- more effective on the bigining of the down move
+	- it can also happen during down move
+	- next bar can negate the weakness once break the high
+   What to look for:
+    - effectiveness depends on after a structure, Is it after UT or BC or after a upmove etc
+	- if next bar is widespread up bar then ED bar is negated
+	- if next bar is down bar closing below ED then the weakness is confirmed
+	
+   4. Buying Climax
+	   - wide spread bar(HiSpread)
+	   - Closing at(near ) high
+	   - High Volume (ultra high)
+	   - Happens in uptrend, usually after a substancial rise
+	   
+	   Generally end of uptrend , need not immediate reversal, 
+       Also possible that strong hands are are furthur expanding position (which is very rare after sustancial up move)	 
+       What to look for: 
+		- look for evidence( weaknes or strength)
+		- if down bar be cautious, look for high volume as high volume make the weakness more profond
+		- if up bar with high volume it's a sign for strength
+		- H/L of this buying climax is important, the followup bars close below low is (SoW) and an exit point, 
+		- above high is (SoS), but not necessarily entry
+	   In the weekly timeframe the price get bounded for a long within the shadow of the buying climax(High, Low of buying climax)
+		
+   5. No Demand
+    - Narrrow spread
+	- closing in the upper half of the spread
+	- lower volume , lower than last two bars
+	Interpretation
+	 - Smart money is step out temporarily
+	 - Uptrend pause unless smarmoney step in
+	 - Also appreas in congesion zone, if so upmove is unlikely soon
+	 - May also appear in down trend but not much significance just add up th eweakness
+	What to look for:
+	 - if uptrend next bar is down bar the wekness confirmed, expect more downside
+	 - if uptrend and next bar is up bar the it negates and trend is lkely to continue
+	 - weakness is more likely if it  happens previous weakness zone ( rejection area)
+	 - sideways next bar doesn't matter, we cannot expec much upside soon
+   6. Two Bar Reversal (TB)
+    - Short term reversal for current uptrend
+	- Previous bar is highest close of atleast previous four bars
+	- Current bar engulf the previous bar and closes below to confirm weakness
+	- volume of both bar(previous & Current) is above verage / high
+	Interpretation:
+	- Price gathered momentum & moved up
+	- Anticipating teh momentum weak hand jump in (i.e the previous with high volume)
+	- strong hands book profit and moved to weak hands
+	- Selling started in current bar to push price furthur down so that strong hands buy more on lower price
+	What to look for:
+	- if down bar follows, then more weakness expected
+	- if next is up bar then weakness is negated
+	- if TB with higher volume confirm weakness, lower volume weakness is limited
+	- effective after a remarkable uptrend
+	
+
+II. Signs Of Strengths (SoS)
+   1. Stopping Volume
+      - most common signal indicates smart money accumulation
+	  - happens in downtrean after subtancial fall
+	  - sometime it occur even after short intermediate down move
+	  - wide spread volume bar closing mid or up part , some time even near to low
+	  - volume will be hig to very high 
+	  Interpretation:
+	  - Weak hands are selling and strong hands are absorving
+	  - we na see sideways or long accumulation
+	  - rare cases we can experience V shape recovery
+	  - long bearish move is likely to end
+	  - its a alert for an reversal
+	  What to look for 
+	  - Observe upcoming bar te see bearishness persisting and strength step in
+	  - IF followed by No Demand bar or Upthrust bar then weaknes3
+	  - If No Supply bar, Up bar with increased volume , downbar with reduced volume means strength
+	  - Samart money can accumulate in Effort To move down bar in a down trent
+	  - Mark the levels and observe the price action
+	  
+   2. Selling Climax
+      - most strong signals of accumhlation but it is rare
+	  Definition
+	   - Widespread 
+	   - ultra high volume
+	   - Closing down
+	  Interpretation:
+	   - Appear after a long down trend
+	   - indicates smart money absorbing all the panic selling
+	   - down trend may continue for few more bar before reversing
+	  What to look for:
+	   - look at subsequent bars
+	   -  if next bar is down bar, means supply still present and price may reverse or consolidate after supply is abosorbed in the next couple of bars
+	   - If next br is a up bar with low volume probability of consolidation is high
+	   - Next bar is up bar with high volume , chances of V shape recovery is more
+	   - High/Low level of this bar can act as Support/Resistence
+	   
+   3. Effort To Move Up
+      - in a down trend this will happe this is same as ED ( os SoW) but in down trend this change the meaning
+   4. Reverse Up Thrust
+      - end of down trend, smart money is ready to push price up
+	  - Appears after down move
+	  - widespread bar
+	  - open low and closes on high
+	  - volume above average
+	  - generally previous bar is a widespread bar closing on low
+	  - low of this bar is lower than previous bar (SL hunting)
+	  Interpretation:
+	  - All supply has been absorbed
+	  - mostly with long tail indicating traping of Short traders or SL hunding
+	  - Many times it just average volume or low indicating the supply is fully absorbed and hence absent
+	  - Many times overlap with other SoS signals
+	  - happens after big down move some time intermediate down move
+	  What to look for:
+	  - next bar provide confirmation
+	  - An up bar opening above high is sure shot indication of strength and reversal
+      - 	  
+   5. No Supply Bar
+   6. Test For Supply
+   7. Spring
+   8. Push Through Volume
+   9. Two Bar Reversal
+   
+Market Structure:
+The market tstructure only provide trade oppurtunity
+ - Identify consolidation zone
+ - Identify price rejection zone
+     first identify last acceptabe price, i.e if current candle close is acceptable rice mean atleast one followup canlde must close above that price followed by selloff
+	 then mark the area starts from last acceptabe price towards the high of the the price prior to sell off
+ - Identify price support zone

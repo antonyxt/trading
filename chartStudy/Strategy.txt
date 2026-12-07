@@ -1,0 +1,13 @@
+,
+4 handle pattern
+1. trigger candle
+2. 2 candle rejection
+3. followup candle
+Trigger candle & 1 candle of two candle should tell same trend
+third candle will be opposite force 
+follow up candle is result
+enter on 4th andle begining
+======================
+
+
+

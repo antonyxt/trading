@@ -1,0 +1,523 @@
+
+import sys
+import numpy as np
+import pandas as pd
+from nsepython import nse_optionchain_scrapper, nsefetch
+from config import Config
+from pathlib import Path
+
+from datetime import datetime, timedelta
+
+from PyQt6.QtWidgets import (
+    QApplication, QMainWindow, QWidget,
+    QVBoxLayout, QHBoxLayout, QPushButton,
+    QLabel, QSizePolicy
+)
+
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
+
+import pyqtgraph as pg
+
+
+class CrosshairPlot(pg.PlotWidget):
+
+    mouseMoved = pyqtSignal(float, float)
+
+    def __init__(self, title, y_label):
+        super().__init__()
+
+        self.setBackground('#151922')
+        self.setTitle(title, color='w', size='12pt')
+        self.setLabel('left', y_label)
+        self.setLabel('bottom', 'Time')
+        self.showGrid(x=True, y=True, alpha=0.25)
+        self.addLegend()
+
+        self.setMouseEnabled(x=True, y=True)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding
+        )
+
+        self.v_line = pg.InfiniteLine(
+            angle=90, movable=False,
+            pen=pg.mkPen('#AAAAAA', style=Qt.PenStyle.DashLine)
+        )
+
+        self.h_line = pg.InfiniteLine(
+            angle=0, movable=False,
+            pen=pg.mkPen('#AAAAAA', style=Qt.PenStyle.DashLine)
+        )
+
+        self.addItem(self.v_line, ignoreBounds=True)
+        self.addItem(self.h_line, ignoreBounds=True)
+
+        self.proxy = pg.SignalProxy(
+            self.scene().sigMouseMoved,
+            rateLimit=30,
+            slot=self.mouse_moved
+        )
+
+    def mouse_moved(self, event):
+        pos = event[0]
+
+        if self.plotItem.vb.sceneBoundingRect().contains(pos):
+            point = self.plotItem.vb.mapSceneToView(pos)
+
+            self.v_line.setPos(point.x())
+            self.h_line.setPos(point.y())
+
+            self.mouseMoved.emit(
+                point.x(), point.y()
+            )
+
+
+class OI_Monitor(QMainWindow):
+
+    def __init__(self):
+
+        super().__init__()
+        self.symbol = "NIFTY"
+
+
+        payload = nse_optionchain_scrapper(self.symbol)
+        self.expiryDate = payload['expiryDates'][0]
+        self.setWindowTitle(f"{self.symbol} Option Chain - OI Monitor(Expiry: {self.expiryDate})")
+        self.resize(1400, 900)
+
+        # You will initialize your data here
+        self.history_file = Path(Config.OC_DIR) / f"{self.symbol.lower()}_oi_history.csv"
+
+        self.history = pd.DataFrame()
+
+        if self.history_file.exists():
+            self.history = pd.read_csv(
+                self.history_file,
+                parse_dates=['timestamp']
+            )
+            print(f"Loaded {len(self.history)} historical snapshots")
+
+        
+
+        self.init()
+
+    def init(self):
+
+        # -----------------------------
+        # Main UI
+        # -----------------------------
+
+        central = QWidget()
+        self.setCentralWidget(central)
+
+        layout = QVBoxLayout(central)
+
+        # Top toolbar
+        toolbar = QHBoxLayout()
+
+        title = QLabel(f"{self.symbol} OI MONITOR({self.expiryDate})")
+
+        title.setStyleSheet(
+            "font-size:18px;font-weight:bold;"
+        )
+
+        self.status_label = QLabel("Waiting for data")
+
+        self.refresh_btn = QPushButton("↻ Refresh")
+        self.refresh_btn.setFixedWidth(120)
+        self.refresh_btn.clicked.connect(self.refresh)
+
+        toolbar.addWidget(title)
+        toolbar.addStretch()
+        toolbar.addWidget(self.status_label)
+        toolbar.addWidget(self.refresh_btn)
+
+        layout.addLayout(toolbar)
+
+        # -----------------------------
+        # Chart 1
+        # -----------------------------
+
+        self.structure_chart = CrosshairPlot(
+            "Market Structure ",
+            "Levela (Price Boundaries)"
+        )
+
+        layout.addWidget(self.structure_chart, stretch=1)
+
+        # -----------------------------
+        # Chart 2
+        # -----------------------------
+
+        self.momentum_chart = CrosshairPlot(
+            "OI Momentum",
+            "OI Change (%) / Difference (pp)"
+        )
+
+        layout.addWidget(self.momentum_chart, stretch=1)
+
+        # Three plot groups
+        self.oi_chart = CrosshairPlot("Cumulative OI", "OI (Contracts)")
+        layout.addWidget(self.oi_chart, stretch=1)
+
+
+        # Date axes: configure once, not on every refresh
+        self.structure_chart.setAxisItems({
+            'bottom': pg.DateAxisItem(orientation='bottom')
+        })
+
+        self.oi_chart.setAxisItems({
+            'bottom': pg.DateAxisItem(orientation='bottom')
+        })
+
+        self.momentum_chart.setAxisItems({
+            'bottom': pg.DateAxisItem(orientation='bottom')
+        })
+
+        # Shared time axis, independent Y axes
+        self.oi_chart.setXLink(self.structure_chart)
+        self.momentum_chart.setXLink(self.structure_chart)
+
+        # Zero reference line for momentum
+        self.momentum_chart.addLine(
+            y=0,
+            pen=pg.mkPen('#888888', style=Qt.PenStyle.DashLine)
+        )
+        # -----------------------------
+        # Auto refresh timer
+        # -----------------------------
+
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.on_timer_timeout)
+
+        self.schedule_next_refresh()
+
+
+    def schedule_next_refresh(self):
+        now = datetime.now()
+
+        # Next 5-minute clock boundary
+        next_minute = ((now.minute // 5) + 1) * 5
+
+        next_time = now.replace(second=0, microsecond=0)
+
+        if next_minute >= 60:
+            next_time = next_time.replace(minute=0) + timedelta(hours=1)
+        else:
+            next_time = next_time.replace(minute=next_minute)
+
+        delay_ms = int((next_time - now).total_seconds() * 1000)
+
+        self.timer.start(max(1, delay_ms))
+
+
+    def on_timer_timeout(self):
+        self.refresh()
+        self.schedule_next_refresh()
+
+    # =================================
+    # Your data collection function
+    # =================================
+
+    def pullIO_Data(self):
+
+        # Integrate your existing API code here
+        baseOI='https://www.nseindia.in/api/option-chain-v3?type=Indices&symbol={0}&expiry={1}'
+        oiURL = baseOI.format(self.symbol, self.expiryDate)
+        print(oiURL)
+        oidata = nsefetch(oiURL)
+        records = oidata["records"]["data"]
+
+        rows = []
+        for item in records:
+            ce = item.get("CE", {})
+            pe = item.get("PE", {})
+            
+            rows.append({
+                "Expiry": item.get("expiryDates"),
+                "Underlying": ce.get("underlyingValue") or pe.get("underlyingValue"),
+                # Call (CE) columns
+                "CE_OI": ce.get("openInterest", 0),
+                "CE_Chng_OI": ce.get("changeinOpenInterest", 0),
+                "CE_Volume": ce.get("totalTradedVolume", 0),
+                "CE_IV": ce.get("impliedVolatility", 0),
+                "CE_LTP": ce.get("lastPrice", 0),
+                "CE_Chng": ce.get("change", 0),
+                "CE_BidQty": ce.get("buyQuantity1", 0),
+                "CE_Bid": ce.get("buyPrice1", 0),
+                "CE_Ask": ce.get("sellPrice1", 0),
+                "CE_AskQty": ce.get("sellQuantity1", 0),
+                # Strike Price (Center)
+                "Strike": item.get("strikePrice"),
+                # Put (PE) columns
+                "PE_BidQty": pe.get("buyQuantity1", 0),
+                "PE_Bid": pe.get("buyPrice1", 0),
+                "PE_Ask": pe.get("sellPrice1", 0),
+                "PE_AskQty": pe.get("sellQuantity1", 0),
+                "PE_Chng": pe.get("change", 0),
+                "PE_LTP": pe.get("lastPrice", 0),
+                "PE_IV": pe.get("impliedVolatility", 0),
+                "PE_Volume": pe.get("totalTradedVolume", 0),
+                "PE_Chng_OI": pe.get("changeinOpenInterest", 0),
+                "PE_OI": pe.get("openInterest", 0),
+            })
+
+        self.df = pd.DataFrame(rows)
+        Config.OC_DIR.mkdir(parents=True, exist_ok=True)
+
+        timestamp = datetime.now().strftime("%y%m%d_%H%M")
+        output_file = Config.OC_DIR / f"{timestamp}_{self.symbol.lower()}_option_chain.csv"
+
+        self.df.to_csv(output_file, index=False)
+        print(f"Saved {len(self.df)} strikes to {output_file}")
+        
+
+    # =================================
+    # Your OI processing function
+    # =================================
+
+    def process_OI_Data(self):
+
+        # Integrate your existing calculations here
+        # Append the snapshot to self.history
+        spot = self.df.Underlying[0]
+        atm = min(self.df.Strike, key=lambda x: abs(x - spot))
+
+        row = self.df.loc[self.df['Strike'] == atm]
+        ce_data = row.filter(like='CE_')
+        pe_data = row.filter(like='PE_')
+        ce_data.columns = ce_data.columns.str.removeprefix('CE_')
+        pe_data.columns = pe_data.columns.str.removeprefix('PE_')
+
+        c_l1 = atm + ce_data['LTP'].values[0]
+        p_l1 = atm - pe_data['LTP'].values[0]
+        range = c_l1 - p_l1
+        c_l2 = atm + range
+        p_l2 = atm - range
+
+        print(f"R1: {p_l1} - {c_l1}")
+        print(f"R2: {p_l2} - {c_l2}")
+        ce_oi_sum_l1 = self.df.loc[(self.df['Strike'] >= atm) & (self.df['Strike'] <= c_l1), 'CE_OI'].sum()
+        pe_oi_sum_l1 = self.df.loc[(self.df['Strike'] <= atm) & (self.df['Strike'] >= p_l1), 'PE_OI'].sum()
+        ce_oi_sum_l2 = self.df.loc[(self.df['Strike'] >= atm) & (self.df['Strike'] <= c_l2), 'CE_OI'].sum()
+        pe_oi_sum_l2 = self.df.loc[(self.df['Strike'] <= atm) & (self.df['Strike'] >= p_l2), 'PE_OI'].sum()
+
+        print(f"OI Sum l1(CE, PE): {ce_oi_sum_l1}, {pe_oi_sum_l1}")
+        print(f"OI Sum l2(CE, PE): {ce_oi_sum_l2}, {pe_oi_sum_l2}")
+
+        snapshot = {
+            'timestamp': datetime.now(),
+            'spot': spot,
+            'atm': atm,
+
+            # Price boundaries
+            'p_l1': p_l1,
+            'c_l1': c_l1,
+            'p_l2': p_l2,
+            'c_l2': c_l2,
+
+            # Price range widths
+            'width_l1': c_l1 - p_l1,
+            'width_l2': c_l2 - p_l2,
+
+            # Cumulative OI
+            'ce_oi_l1': ce_oi_sum_l1,
+            'pe_oi_l1': pe_oi_sum_l1,
+            'ce_oi_l2': ce_oi_sum_l2,
+            'pe_oi_l2': pe_oi_sum_l2,
+        }
+
+        self.history = pd.concat(
+            [self.history, pd.DataFrame([snapshot])],
+            ignore_index=True
+        )
+
+    def save_history(self):
+        self.history_file.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        self.history.to_csv(
+            self.history_file,
+            index=False
+        )
+    # =================================
+    # Refresh function
+    # =================================
+
+    def refresh(self):
+
+        self.refresh_btn.setEnabled(False)
+        self.status_label.setText("Fetching data...")
+
+        try:
+            self.pullIO_Data()
+            self.process_OI_Data()
+
+            if not self.history.empty:
+                self.save_history()
+                self.plot_charts()
+
+            self.status_label.setText(
+                "Last updated: " +
+                datetime.now().strftime("%H:%M:%S")
+            )
+
+        except Exception as e:
+
+            self.status_label.setText(
+                f"Refresh failed: {e}"
+            )
+
+            print("Refresh error:", e)
+
+        finally:
+            self.refresh_btn.setEnabled(True)
+
+    # =================================
+    # Plot both charts
+    # =================================
+
+    def plot_charts(self):
+
+        history = self.history.copy()
+
+        if len(history) < 2:
+            return
+
+        history = (
+            history.sort_values('timestamp')
+            .reset_index(drop=True)
+        )
+
+        timestamps = (
+            pd.to_datetime(history['timestamp'])
+            .astype('int64') / 1e9
+        )
+
+        # -----------------------------
+        # 1. Price boundaries
+        # -----------------------------
+
+        price_cols = [
+            'p_l1', 'c_l1',
+            'p_l2', 'c_l2'
+        ]
+
+        price_data = history[price_cols].astype(float)
+
+        price_styles = {
+            'c_l1': ('#3987E8', Qt.PenStyle.SolidLine),
+            'c_l2': ('#3987E8', Qt.PenStyle.DashLine),
+            'p_l1': ('#F39C38', Qt.PenStyle.SolidLine),
+            'p_l2': ('#F39C38', Qt.PenStyle.DashLine),
+        }
+
+        self.plot_series(
+            chart=self.structure_chart,
+            timestamps=timestamps,
+            data=price_data,
+            styles=price_styles
+        )
+
+        # -----------------------------
+        # 2. Cumulative OI
+        # -----------------------------
+
+        oi_cols = [
+            'ce_oi_l1', 'pe_oi_l1',
+            'ce_oi_l2', 'pe_oi_l2'
+        ]
+
+        oi_data = history[oi_cols].astype(float)
+
+        oi_styles = {
+            'ce_oi_l1': ('#3987E8', Qt.PenStyle.SolidLine),
+            'ce_oi_l2': ('#3987E8', Qt.PenStyle.DashLine),
+            'pe_oi_l1': ('#F39C38', Qt.PenStyle.SolidLine),
+            'pe_oi_l2': ('#F39C38', Qt.PenStyle.DashLine),
+        }
+
+        self.plot_series(
+            chart=self.oi_chart,
+            timestamps=timestamps,
+            data=oi_data,
+            styles=oi_styles
+        )
+
+        # -----------------------------
+        # 3. OI Momentum
+        # -----------------------------
+
+        oi_change = (
+            history[oi_cols]
+            .astype(float)
+            .pct_change(fill_method=None) * 100
+        )
+
+        momentum_styles = {
+            'ce_oi_l1': ('#3987E8', Qt.PenStyle.SolidLine),
+            'ce_oi_l2': ('#3987E8', Qt.PenStyle.DashLine),
+            'pe_oi_l1': ('#F39C38', Qt.PenStyle.SolidLine),
+            'pe_oi_l2': ('#F39C38', Qt.PenStyle.DashLine),
+        }
+
+        self.plot_series(
+            chart=self.momentum_chart,
+            timestamps=timestamps,
+            data=oi_change,
+            styles=momentum_styles
+        )
+
+
+    def plot_series(
+        self,
+        chart,
+        timestamps,
+        data,
+        styles
+    ):
+
+        # Draw new curves
+        for col in data.columns:
+
+            color, line_style = styles[col]
+
+            chart.plot(
+                timestamps,
+                data[col].to_numpy(),
+                pen=pg.mkPen(
+                    color,
+                    width=2,
+                    style=line_style
+                ),
+                name=col.upper()
+            )
+    # =================================
+    # Crosshair interaction
+    # =================================
+
+    def closeEvent(self, event):
+
+        self.timer.stop()
+        event.accept()
+
+
+def main():
+
+    app = QApplication(sys.argv)
+
+    pg.setConfigOptions(
+        antialias=True
+    )
+
+    window = OI_Monitor()
+    window.show()
+
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

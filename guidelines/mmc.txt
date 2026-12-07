@@ -1,0 +1,13 @@
+The 1st thing every trader should know: PD Arrays
+=================================================
+1. PD Array:
+ a. Fair Value Gap(FVG) : the most important PD array
+         Alreday traded into are not relevant anymore
+ b. Fair Value Area(FVA): can't exists without FVG
+         More intrested to trade from rather than trade to, means these are not target
+ c. Swing points(Liquidity): useless witgout FVG
+    Also Previous Candle High (PCH), PCL can alo be swing point for tlower timeframe
+	
+
+2 concepts that will change your trading: Market Structure and Fair Value Areas
+===============================================================================
