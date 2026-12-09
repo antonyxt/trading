@@ -1,5 +1,6 @@
 
 import sys
+from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 from nsepython import nse_optionchain_scrapper, nsefetch
@@ -15,9 +16,17 @@ from PyQt6.QtWidgets import (
 )
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
-
 import pyqtgraph as pg
 
+class TimeAxisItem(pg.AxisItem):
+
+    def tickStrings(self, values, scale, spacing):
+        ist = ZoneInfo("Asia/Kolkata")
+
+        return [
+            datetime.fromtimestamp(value, tz=ist).strftime("%H:%M")
+            for value in values
+        ]
 
 class CrosshairPlot(pg.PlotWidget):
 
@@ -26,6 +35,7 @@ class CrosshairPlot(pg.PlotWidget):
     def __init__(self, title, y_label):
         super().__init__()
 
+        self.base_title = title
         self.setBackground('#151922')
         self.setTitle(title, color='w', size='12pt')
         self.setLabel('left', y_label)
@@ -58,19 +68,40 @@ class CrosshairPlot(pg.PlotWidget):
             slot=self.mouse_moved
         )
 
+    def leaveEvent(self, event):
+        self.setTitle(
+            self.base_title,
+            color='w',
+            size='12pt'
+        )
+        super().leaveEvent(event)
+
     def mouse_moved(self, event):
         pos = event[0]
 
         if self.plotItem.vb.sceneBoundingRect().contains(pos):
             point = self.plotItem.vb.mapSceneToView(pos)
+            
+            x = point.x()
+            y = point.y()
 
-            self.v_line.setPos(point.x())
-            self.h_line.setPos(point.y())
+            self.v_line.setPos(x)
+            self.h_line.setPos(y)
 
-            self.mouseMoved.emit(
-                point.x(), point.y()
+            # Convert Unix timestamp to IST
+            timestamp = datetime.fromtimestamp(
+                x, tz=ZoneInfo("Asia/Kolkata")
             )
 
+            time_text = timestamp.strftime("%d-%m-%Y %H:%M:%S")
+
+            self.setTitle(
+                f"{self.base_title} | Time: {time_text} | Y: {y:,.2f}",
+                color='w',
+                size='12pt'
+            )
+
+            self.mouseMoved.emit(x, y)
 
 class OI_Monitor(QMainWindow):
 
@@ -95,6 +126,18 @@ class OI_Monitor(QMainWindow):
                 self.history_file,
                 parse_dates=['timestamp']
             )
+            self.history['timestamp'] = pd.to_datetime(
+                self.history['timestamp']
+            )
+
+            if self.history['timestamp'].dt.tz is None:
+                self.history['timestamp'] = self.history['timestamp'].dt.tz_localize(
+                    'Asia/Kolkata'
+                )
+            else:
+                self.history['timestamp'] = self.history['timestamp'].dt.tz_convert(
+                    'Asia/Kolkata'
+                )
             print(f"Loaded {len(self.history)} historical snapshots")
 
         
@@ -163,15 +206,15 @@ class OI_Monitor(QMainWindow):
 
         # Date axes: configure once, not on every refresh
         self.structure_chart.setAxisItems({
-            'bottom': pg.DateAxisItem(orientation='bottom')
+            'bottom': TimeAxisItem(orientation='bottom')
         })
 
         self.oi_chart.setAxisItems({
-            'bottom': pg.DateAxisItem(orientation='bottom')
+            'bottom': TimeAxisItem(orientation='bottom')
         })
 
         self.momentum_chart.setAxisItems({
-            'bottom': pg.DateAxisItem(orientation='bottom')
+            'bottom': TimeAxisItem(orientation='bottom')
         })
 
         # Shared time axis, independent Y axes
@@ -192,6 +235,9 @@ class OI_Monitor(QMainWindow):
         self.timer.timeout.connect(self.on_timer_timeout)
 
         self.schedule_next_refresh()
+
+        if not self.history.empty:
+            self.plot_charts()
 
 
     def schedule_next_refresh(self):
@@ -307,7 +353,7 @@ class OI_Monitor(QMainWindow):
         print(f"OI Sum l2(CE, PE): {ce_oi_sum_l2}, {pe_oi_sum_l2}")
 
         snapshot = {
-            'timestamp': datetime.now(),
+            'timestamp': datetime.now(ZoneInfo("Asia/Kolkata")),
             'spot': spot,
             'atm': atm,
 
@@ -392,10 +438,7 @@ class OI_Monitor(QMainWindow):
             .reset_index(drop=True)
         )
 
-        timestamps = (
-            pd.to_datetime(history['timestamp'])
-            .astype('int64') / 1e9
-        )
+        timestamps = history['timestamp'].apply(lambda x: x.timestamp())
 
         # -----------------------------
         # 1. Price boundaries
@@ -403,7 +446,8 @@ class OI_Monitor(QMainWindow):
 
         price_cols = [
             'p_l1', 'c_l1',
-            'p_l2', 'c_l2'
+            'p_l2', 'c_l2',
+            'spot'
         ]
 
         price_data = history[price_cols].astype(float)
@@ -413,6 +457,7 @@ class OI_Monitor(QMainWindow):
             'c_l2': ('#3987E8', Qt.PenStyle.DashLine),
             'p_l1': ('#F39C38', Qt.PenStyle.SolidLine),
             'p_l2': ('#F39C38', Qt.PenStyle.DashLine),
+            'spot': ("#FFFFFF", Qt.PenStyle.SolidLine)
         }
 
         self.plot_series(
@@ -472,15 +517,20 @@ class OI_Monitor(QMainWindow):
         )
 
 
-    def plot_series(
-        self,
-        chart,
-        timestamps,
-        data,
-        styles
-    ):
+    
+    def plot_series(self, chart, timestamps, data, styles):
 
-        # Draw new curves
+        # Remove previous data curves and their legend entries
+        plot_item = chart.getPlotItem()
+
+        for item in plot_item.listDataItems():
+
+            if plot_item.legend is not None:
+                plot_item.legend.removeItem(item)
+
+            plot_item.removeItem(item)
+
+        # Draw updated curves
         for col in data.columns:
 
             color, line_style = styles[col]
@@ -495,6 +545,7 @@ class OI_Monitor(QMainWindow):
                 ),
                 name=col.upper()
             )
+
     # =================================
     # Crosshair interaction
     # =================================
