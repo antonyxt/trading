@@ -11,8 +11,9 @@ from datetime import datetime, timedelta
 
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget,
-    QVBoxLayout, QHBoxLayout, QPushButton,
-    QLabel, QSizePolicy
+    QVBoxLayout, QHBoxLayout, QGridLayout,
+    QPushButton, QLabel, QSizePolicy, QComboBox,
+    QTableWidget, QTableWidgetItem, QHeaderView
 )
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
@@ -28,14 +29,17 @@ class TimeAxisItem(pg.AxisItem):
             for value in values
         ]
 
+
 class CrosshairPlot(pg.PlotWidget):
 
     mouseMoved = pyqtSignal(float, float)
 
-    def __init__(self, title, y_label):
+    def __init__(self, title, y_label, parent=None):
         super().__init__()
 
         self.base_title = title
+        self.parent_window = parent
+
         self.setBackground('#151922')
         self.setTitle(title, color='w', size='12pt')
         self.setLabel('left', y_label)
@@ -44,18 +48,21 @@ class CrosshairPlot(pg.PlotWidget):
         self.addLegend()
 
         self.setMouseEnabled(x=True, y=True)
+
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding
         )
 
         self.v_line = pg.InfiniteLine(
-            angle=90, movable=False,
+            angle=90,
+            movable=False,
             pen=pg.mkPen('#AAAAAA', style=Qt.PenStyle.DashLine)
         )
 
         self.h_line = pg.InfiniteLine(
-            angle=0, movable=False,
+            angle=0,
+            movable=False,
             pen=pg.mkPen('#AAAAAA', style=Qt.PenStyle.DashLine)
         )
 
@@ -69,26 +76,29 @@ class CrosshairPlot(pg.PlotWidget):
         )
 
     def leaveEvent(self, event):
+
         self.setTitle(
             self.base_title,
             color='w',
             size='12pt'
         )
+
         super().leaveEvent(event)
 
     def mouse_moved(self, event):
+
         pos = event[0]
 
         if self.plotItem.vb.sceneBoundingRect().contains(pos):
+
             point = self.plotItem.vb.mapSceneToView(pos)
-            
+
             x = point.x()
             y = point.y()
 
-            self.v_line.setPos(x)
+            # Local horizontal crosshair
             self.h_line.setPos(y)
 
-            # Convert Unix timestamp to IST
             timestamp = datetime.fromtimestamp(
                 x, tz=ZoneInfo("Asia/Kolkata")
             )
@@ -101,7 +111,13 @@ class CrosshairPlot(pg.PlotWidget):
                 size='12pt'
             )
 
-            self.mouseMoved.emit(x, y)
+            # Notify main window to synchronize vertical lines
+            if self.parent_window:
+                self.parent_window.sync_crosshair(x)
+
+    def set_vertical_position(self, x):
+        self.v_line.setPos(x)
+
 
 class OI_Monitor(QMainWindow):
 
@@ -117,7 +133,8 @@ class OI_Monitor(QMainWindow):
         self.resize(1400, 900)
 
         # You will initialize your data here
-        self.history_file = Path(Config.OC_DIR) / f"{self.symbol.lower()}_oi_history.csv"
+        self.storagePath = Path(Config.OC_DIR) / "now"
+        self.history_file = self.storagePath / f"{self.symbol.lower()}_oi_history.csv"
 
         self.history = pd.DataFrame()
 
@@ -173,35 +190,89 @@ class OI_Monitor(QMainWindow):
         toolbar.addWidget(title)
         toolbar.addStretch()
         toolbar.addWidget(self.status_label)
+
+        # Refresh interval selector
+        self.interval_combo = QComboBox()
+        self.interval_combo.addItems(
+            ["1", "2", "3", "4", "5"]
+        )
+        self.interval_combo.setCurrentText("5")
+
+        self.interval_combo.setCurrentText("1")
+        self.interval_combo.setFixedWidth(65)
+        self.interval_combo.setToolTip("Refresh interval in minutes")
+
+        self.interval_combo.currentTextChanged.connect(
+            self.change_refresh_interval
+        )
+
+        toolbar.addWidget(self.interval_combo)
+
+
         toolbar.addWidget(self.refresh_btn)
 
         layout.addLayout(toolbar)
 
         # -----------------------------
-        # Chart 1
+        # 2 x 2 Dashboard
         # -----------------------------
 
-        self.structure_chart = CrosshairPlot(
-            "Market Structure ",
-            "Levela (Price Boundaries)"
+        grid = QGridLayout()
+        grid.setSpacing(6)
+
+        # (0, 0) Historical DataFrame
+        self.history_table = QTableWidget()
+
+        self.history_table.setEditTriggers(
+            QTableWidget.EditTrigger.NoEditTriggers
         )
 
-        layout.addWidget(self.structure_chart, stretch=1)
+        self.history_table.setAlternatingRowColors(True)
+        self.history_table.setSortingEnabled(False)
 
-        # -----------------------------
-        # Chart 2
-        # -----------------------------
+        self.history_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
+        )
 
+        self.history_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
+        )
+
+        # (0, 1) Market Structure
+        self.structure_chart = CrosshairPlot(
+            "Market Structure",
+            "Price Boundaries",
+            self
+        )
+
+        # (1, 0) OI Momentum
         self.momentum_chart = CrosshairPlot(
             "OI Momentum",
-            "OI Change (%) / Difference (pp)"
+            "OI Change (%)",
+            self
         )
 
-        layout.addWidget(self.momentum_chart, stretch=1)
+        # (1, 1) Cumulative OI
+        self.oi_chart = CrosshairPlot(
+            "Cumulative OI",
+            "OI (Contracts)",
+            self
+        )
 
-        # Three plot groups
-        self.oi_chart = CrosshairPlot("Cumulative OI", "OI (Contracts)")
-        layout.addWidget(self.oi_chart, stretch=1)
+        # Add widgets to grid
+        grid.addWidget(self.history_table, 0, 0)
+        grid.addWidget(self.structure_chart, 0, 1)
+        grid.addWidget(self.momentum_chart, 1, 0)
+        grid.addWidget(self.oi_chart, 1, 1)
+
+        # Equal row and column proportions
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+
+        grid.setRowStretch(0, 1)
+        grid.setRowStretch(1, 1)
+
+        layout.addLayout(grid, stretch=1)
 
 
         # Date axes: configure once, not on every refresh
@@ -238,13 +309,17 @@ class OI_Monitor(QMainWindow):
 
         if not self.history.empty:
             self.plot_charts()
+            self.update_history_table()
 
 
     def schedule_next_refresh(self):
         now = datetime.now()
 
         # Next 5-minute clock boundary
-        next_minute = ((now.minute // 5) + 1) * 5
+        interval = int(self.interval_combo.currentText())
+
+        # Find next NSE clock boundary
+        next_minute = ((now.minute // interval) + 1) * interval
 
         next_time = now.replace(second=0, microsecond=0)
 
@@ -257,6 +332,16 @@ class OI_Monitor(QMainWindow):
 
         self.timer.start(max(1, delay_ms))
 
+    def change_refresh_interval(self, value):
+
+        # Restart timer immediately with new interval
+        self.timer.stop()
+
+        self.schedule_next_refresh()
+
+        self.status_label.setText(
+            f"Refresh interval: {value} min"
+        )
 
     def on_timer_timeout(self):
         self.refresh()
@@ -310,62 +395,114 @@ class OI_Monitor(QMainWindow):
             })
 
         self.df = pd.DataFrame(rows)
-        Config.OC_DIR.mkdir(parents=True, exist_ok=True)
+        self.storagePath.mkdir(parents=True, exist_ok=True)
 
         timestamp = datetime.now().strftime("%y%m%d_%H%M")
-        output_file = Config.OC_DIR / f"{timestamp}_{self.symbol.lower()}_option_chain.csv"
+        output_file = self.storagePath / f"{timestamp}_{self.symbol.lower()}_option_chain.csv"
 
         self.df.to_csv(output_file, index=False)
         print(f"Saved {len(self.df)} strikes to {output_file}")
         
 
+    def calculate_oi_ranges(self, spot, strike_step=50):
+        """
+        Calculate dynamic CE and PE strike ranges.
+
+        L1:
+            Nearest OTM + 2 ITM strikes
+
+        L2:
+            Next 2 additional ITM strikes
+
+        ATM excluded.
+        """
+
+        # Find lower and upper strikes surrounding spot
+        lower = int(spot // strike_step) * strike_step
+        upper = lower + strike_step
+
+        # CE: nearest OTM is above spot
+        ce_l1 = [upper, lower, lower - strike_step]
+
+        ce_l2 = [
+            lower - 2 * strike_step,
+            lower - 3 * strike_step
+        ]
+
+        # PE: nearest OTM is below spot
+        pe_l1 = [lower, upper, upper + strike_step]
+
+        pe_l2 = [
+            upper + 2 * strike_step,
+            upper + 3 * strike_step
+        ]
+
+        return {
+            "CE_L1": ce_l1,
+            "CE_L2": ce_l2,
+            "PE_L1": pe_l1,
+            "PE_L2": pe_l2
+        }
+
     # =================================
     # Your OI processing function
     # =================================
 
+    
     def process_OI_Data(self):
 
-        # Integrate your existing calculations here
-        # Append the snapshot to self.history
-        spot = self.df.Underlying[0]
-        atm = min(self.df.Strike, key=lambda x: abs(x - spot))
+        spot = float(self.df["Underlying"].iloc[0])
 
-        row = self.df.loc[self.df['Strike'] == atm]
-        ce_data = row.filter(like='CE_')
-        pe_data = row.filter(like='PE_')
-        ce_data.columns = ce_data.columns.str.removeprefix('CE_')
-        pe_data.columns = pe_data.columns.str.removeprefix('PE_')
+        # ATM strike (for reference)
+        atm = min(self.df["Strike"], key=lambda x: abs(x - spot))
 
-        c_l1 = atm + ce_data['LTP'].values[0]
-        p_l1 = atm - pe_data['LTP'].values[0]
-        range = c_l1 - p_l1
-        c_l2 = atm + range
-        p_l2 = atm - range
+        # Dynamic strike ranges
+        ranges = self.calculate_oi_ranges(spot)
 
-        print(f"R1: {p_l1} - {c_l1}")
-        print(f"R2: {p_l2} - {c_l2}")
-        ce_oi_sum_l1 = self.df.loc[(self.df['Strike'] >= atm) & (self.df['Strike'] <= c_l1), 'CE_OI'].sum()
-        pe_oi_sum_l1 = self.df.loc[(self.df['Strike'] <= atm) & (self.df['Strike'] >= p_l1), 'PE_OI'].sum()
-        ce_oi_sum_l2 = self.df.loc[(self.df['Strike'] >= atm) & (self.df['Strike'] <= c_l2), 'CE_OI'].sum()
-        pe_oi_sum_l2 = self.df.loc[(self.df['Strike'] <= atm) & (self.df['Strike'] >= p_l2), 'PE_OI'].sum()
+        # Filter CE and PE strikes
+        ce_l1_data = self.df[self.df["Strike"].isin(ranges["CE_L1"])]
+        ce_l2_data = self.df[self.df["Strike"].isin(ranges["CE_L2"])]
 
-        print(f"OI Sum l1(CE, PE): {ce_oi_sum_l1}, {pe_oi_sum_l1}")
-        print(f"OI Sum l2(CE, PE): {ce_oi_sum_l2}, {pe_oi_sum_l2}")
+        pe_l1_data = self.df[self.df["Strike"].isin(ranges["PE_L1"])]
+        pe_l2_data = self.df[self.df["Strike"].isin(ranges["PE_L2"])]
+
+        # Check missing strikes
+        for key, data in [
+            ("CE_L1", ce_l1_data),
+            ("CE_L2", ce_l2_data),
+            ("PE_L1", pe_l1_data),
+            ("PE_L2", pe_l2_data)
+        ]:
+            if len(data) != len(ranges[key]):
+                print(f"Warning: Missing strikes in {key}")
+
+        # Aggregate OI
+        ce_oi_sum_l1 = ce_l1_data["CE_OI"].sum()
+        pe_oi_sum_l1 = pe_l1_data["PE_OI"].sum()
+
+        ce_oi_sum_l2 = ce_l2_data["CE_OI"].sum()
+        pe_oi_sum_l2 = pe_l2_data["PE_OI"].sum()
+
+        # Average L1 option premiums
+        ce_l1_avg_price = ce_l1_data["CE_LTP"].mean()
+        pe_l1_avg_price = pe_l1_data["PE_LTP"].mean()
+
+        # Expected movement boundaries
+        range_width = ce_l1_avg_price + pe_l1_avg_price
 
         snapshot = {
             'timestamp': datetime.now(ZoneInfo("Asia/Kolkata")),
             'spot': spot,
             'atm': atm,
 
-            # Price boundaries
-            'p_l1': p_l1,
-            'c_l1': c_l1,
-            'p_l2': p_l2,
-            'c_l2': c_l2,
+            # Premium-derived price boundaries
+            'p_l1': spot - pe_l1_avg_price,
+            'c_l1': spot + ce_l1_avg_price,
+            'p_l2': spot - range_width,
+            'c_l2': spot + range_width,
 
-            # Price range widths
-            'width_l1': c_l1 - p_l1,
-            'width_l2': c_l2 - p_l2,
+            # Premium metrics
+            'Premium': ce_l1_avg_price - pe_l1_avg_price,
 
             # Cumulative OI
             'ce_oi_l1': ce_oi_sum_l1,
@@ -379,7 +516,9 @@ class OI_Monitor(QMainWindow):
             ignore_index=True
         )
 
+
     def save_history(self):
+
         self.history_file.parent.mkdir(
             parents=True,
             exist_ok=True
@@ -389,6 +528,7 @@ class OI_Monitor(QMainWindow):
             self.history_file,
             index=False
         )
+
     # =================================
     # Refresh function
     # =================================
@@ -405,6 +545,7 @@ class OI_Monitor(QMainWindow):
             if not self.history.empty:
                 self.save_history()
                 self.plot_charts()
+                self.update_history_table()
 
             self.status_label.setText(
                 "Last updated: " +
@@ -421,6 +562,44 @@ class OI_Monitor(QMainWindow):
 
         finally:
             self.refresh_btn.setEnabled(True)
+
+    def update_history_table(self):
+
+        if self.history.empty:
+            return
+
+        # Show latest 100 snapshots
+        df = self.history.tail(100).copy()
+
+        # Format timestamp for display
+        df['timestamp'] = pd.to_datetime(
+            df['timestamp']
+        ).dt.strftime('%H:%M:%S')
+
+        self.history_table.setSortingEnabled(False)
+        self.history_table.verticalHeader().setVisible(False)
+
+        self.history_table.setRowCount(len(df))
+        self.history_table.setColumnCount(len(df.columns))
+
+        self.history_table.setHorizontalHeaderLabels(
+            df.columns.tolist()
+        )
+
+        for row_idx, row in enumerate(df.itertuples(index=False)):
+
+            for col_idx, value in enumerate(row):
+                if isinstance(value, (float, np.floating)):
+                    value = f"{value:.2f}"
+                item = QTableWidgetItem(str(value))
+
+                self.history_table.setItem(
+                    row_idx,
+                    col_idx,
+                    item
+                )
+
+        self.history_table.scrollToBottom()
 
     # =================================
     # Plot both charts
@@ -496,6 +675,7 @@ class OI_Monitor(QMainWindow):
         # 3. OI Momentum
         # -----------------------------
 
+        
         oi_change = (
             history[oi_cols]
             .astype(float)
@@ -508,6 +688,7 @@ class OI_Monitor(QMainWindow):
             'pe_oi_l1': ('#F39C38', Qt.PenStyle.SolidLine),
             'pe_oi_l2': ('#F39C38', Qt.PenStyle.DashLine),
         }
+        
 
         self.plot_series(
             chart=self.momentum_chart,
@@ -555,6 +736,11 @@ class OI_Monitor(QMainWindow):
         self.timer.stop()
         event.accept()
 
+    def sync_crosshair(self, x):
+
+        self.structure_chart.set_vertical_position(x)
+        self.momentum_chart.set_vertical_position(x)
+        self.oi_chart.set_vertical_position(x)
 
 def main():
 
