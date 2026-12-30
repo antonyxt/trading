@@ -1,4 +1,3 @@
-
 import sys
 from zoneinfo import ZoneInfo
 import numpy as np
@@ -16,7 +15,10 @@ from PyQt6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView
 )
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
+from PyQt6.QtCore import (
+    Qt, QTimer, pyqtSignal, QObject, 
+    QThread, pyqtSlot
+)
 import pyqtgraph as pg
 
 class TimeAxisItem(pg.AxisItem):
@@ -119,11 +121,48 @@ class CrosshairPlot(pg.PlotWidget):
         self.v_line.setPos(x)
 
 
+
+
+class IOFetchWorker(QObject):
+
+    finished = pyqtSignal()
+    error = pyqtSignal(str)
+
+    def __init__(self, fetch_function):
+        super().__init__()
+        self.fetch_function = fetch_function
+
+    @pyqtSlot()
+    def fetch(self):
+        try:
+            self.fetch_function()
+            self.finished.emit()
+
+        except Exception as e:
+            self.error.emit(str(e))
+
 class OI_Monitor(QMainWindow):
 
+    fetch_request = pyqtSignal()
     def __init__(self):
 
         super().__init__()
+
+        # Persistent worker thread
+        self.fetch_thread = QThread(self)
+
+        self.fetch_worker = IOFetchWorker(self.pullIO_Data)
+        self.fetch_worker.moveToThread(self.fetch_thread)
+
+        # Connect signals
+        self.fetch_request.connect(self.fetch_worker.fetch)
+
+        self.fetch_worker.finished.connect(self.on_fetch_complete)
+        self.fetch_worker.error.connect(self.on_fetch_error)
+
+        # Start thread once
+        self.fetch_thread.start()
+
         self.symbol = "NIFTY"
 
 
@@ -196,8 +235,6 @@ class OI_Monitor(QMainWindow):
         self.interval_combo.addItems(
             ["1", "2", "3", "4", "5"]
         )
-        self.interval_combo.setCurrentText("5")
-
         self.interval_combo.setCurrentText("1")
         self.interval_combo.setFixedWidth(65)
         self.interval_combo.setToolTip("Refresh interval in minutes")
@@ -311,6 +348,15 @@ class OI_Monitor(QMainWindow):
             self.plot_charts()
             self.update_history_table()
 
+    def closeEvent(self, event):
+        print("Close event triggered")
+        self.timer.stop()
+
+        self.fetch_thread.quit()
+        self.fetch_thread.wait()
+
+        event.accept()
+        print("Application closed.")
 
     def schedule_next_refresh(self):
         now = datetime.now()
@@ -403,7 +449,44 @@ class OI_Monitor(QMainWindow):
         self.df.to_csv(output_file, index=False)
         print(f"Saved {len(self.df)} strikes to {output_file}")
         
+    def calculate_ce_unit_premium(self, spot, ce_list):
+        unit_prices = []
 
+        for option in ce_list:
+            strike = option["strike"]
+            premium = option["premium"]
+
+            distance = abs(strike - spot)
+
+            if distance == 0:
+                continue
+
+            intrinsic = max(spot - strike, 0)
+            time_value = premium - intrinsic
+
+            unit_prices.append(time_value / distance)
+
+        return round(sum(unit_prices) / len(unit_prices), 4) if unit_prices else 0
+
+
+    def calculate_pe_unit_premium(self, spot, pe_list):
+        unit_prices = []
+
+        for option in pe_list:
+            strike = option["strike"]
+            premium = option["premium"]
+
+            distance = abs(strike - spot)
+
+            if distance == 0:
+                continue
+
+            intrinsic = max(strike - spot, 0)
+            time_value = premium - intrinsic
+
+            unit_prices.append(time_value / distance)
+
+        return round(sum(unit_prices) / len(unit_prices), 4) if unit_prices else 0
     def calculate_oi_ranges(self, spot, strike_step=50):
         """
         Calculate dynamic CE and PE strike ranges.
@@ -529,17 +612,16 @@ class OI_Monitor(QMainWindow):
             index=False
         )
 
-    # =================================
-    # Refresh function
-    # =================================
+    def on_fetch_error(self, error):
 
-    def refresh(self):
+        self.status_label.setText(f"Refresh failed: {error}")
+        print("Refresh error:", error)
 
-        self.refresh_btn.setEnabled(False)
-        self.status_label.setText("Fetching data...")
+        self.refresh_btn.setEnabled(True)
+
+    def on_fetch_complete(self):
 
         try:
-            self.pullIO_Data()
             self.process_OI_Data()
 
             if not self.history.empty:
@@ -554,14 +636,27 @@ class OI_Monitor(QMainWindow):
 
         except Exception as e:
 
-            self.status_label.setText(
-                f"Refresh failed: {e}"
-            )
-
+            self.status_label.setText(f"Refresh failed: {e}")
             print("Refresh error:", e)
 
         finally:
             self.refresh_btn.setEnabled(True)
+
+
+    # =================================
+    # Refresh function
+    # =================================
+
+    def refresh(self):
+
+        if not self.fetch_thread.isRunning():
+            print("Fetch thread not running. Restarting...")
+            self.fetch_thread.start()
+
+        self.refresh_btn.setEnabled(False)
+        self.status_label.setText("Fetching data...")
+
+        self.fetch_request.emit()
 
     def update_history_table(self):
 
@@ -731,11 +826,6 @@ class OI_Monitor(QMainWindow):
     # Crosshair interaction
     # =================================
 
-    def closeEvent(self, event):
-
-        self.timer.stop()
-        event.accept()
-
     def sync_crosshair(self, x):
 
         self.structure_chart.set_vertical_position(x)
@@ -751,6 +841,7 @@ def main():
     )
 
     window = OI_Monitor()
+
     window.show()
 
     sys.exit(app.exec())
