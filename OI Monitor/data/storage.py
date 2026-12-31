@@ -12,6 +12,15 @@ class DataStorage:
         self.storage_path = Path(storage_path)
         self.history_file = Path(history_file)
 
+    def getOptionChainFiles(self, symbol):
+        """
+        Get all option chain files for a specific symbol.
+        """
+        files = [f for f in self.storage_path.glob(f"*_{self.get_opchain_chain_postfix(symbol)}") if f.is_file()]
+        sorted_files = sorted(files, key=lambda f: f.name)
+  
+        return sorted_files
+
     def load_history(self):
 
         history = pd.DataFrame()
@@ -58,6 +67,9 @@ class DataStorage:
             index=False
         )
 
+    def get_opchain_chain_postfix(self, symbol):
+        return f"{symbol.lower()}_option_chain.csv"
+    
     def save_option_chain(self, df, symbol):
 
         self.storage_path.mkdir(
@@ -69,7 +81,7 @@ class DataStorage:
 
         output_file = (
             self.storage_path /
-            f"{timestamp}_{symbol.lower()}_option_chain.csv"
+            f"{timestamp}_{self.get_opchain_chain_postfix(symbol)}"
         )
 
         df.to_csv(output_file, index=False)

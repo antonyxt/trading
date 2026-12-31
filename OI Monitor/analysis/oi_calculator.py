@@ -2,46 +2,55 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import numpy as np
+
 
 class OICalculator:
 
+    def calculate_unitprice(self, option_list):
+
+        option_list["unitprice"] = (
+            (option_list["LTP"] - option_list["intrinsic"]) /
+            option_list["distance"].replace(0, np.nan)
+        )
+
+        option_list["weighted_unitprice"] = (
+            option_list["unitprice"] * option_list["OI"]
+        )
+
+        total_oi = option_list["OI"].sum()
+
+        return (
+            round(option_list["weighted_unitprice"].sum() / total_oi, 4)
+            if total_oi > 0 else 0
+        )
+
     def calculate_ce_unit_premium(self, spot, ce_list):
-        unit_prices = []
 
-        for option in ce_list:
-            strike = option["strike"]
-            premium = option["premium"]
+        ce_list = ce_list.rename(columns={
+            "CE_OI": "OI",
+            "CE_LTP": "LTP"
+        })
 
-            distance = abs(strike - spot)
+        # equivalent to intrinsic = max(spot - strike, 0)
+        ce_list["intrinsic"] = (spot - ce_list["Strike"]).clip(lower=0)
 
-            if distance == 0:
-                continue
+        ce_list["distance"] = (ce_list["Strike"] - spot).abs().replace(0, 1)
 
-            intrinsic = max(spot - strike, 0)
-            time_value = premium - intrinsic
-
-            unit_prices.append(time_value / distance)
-
-        return round(sum(unit_prices) / len(unit_prices), 4) if unit_prices else 0
-
+        return self.calculate_unitprice(ce_list)
+    
     def calculate_pe_unit_premium(self, spot, pe_list):
-        unit_prices = []
 
-        for option in pe_list:
-            strike = option["strike"]
-            premium = option["premium"]
+        pe_list = pe_list.rename(columns={
+            "PE_OI": "OI",
+            "PE_LTP": "LTP"
+        })
+        # equivalent to intrinsic = max(strike - spot, 0)
+        pe_list["intrinsic"] = (pe_list["Strike"] - spot).clip(lower=0)
 
-            distance = abs(strike - spot)
+        pe_list["distance"] = (pe_list["Strike"] - spot).abs().replace(0, 1)
 
-            if distance == 0:
-                continue
-
-            intrinsic = max(strike - spot, 0)
-            time_value = premium - intrinsic
-
-            unit_prices.append(time_value / distance)
-
-        return round(sum(unit_prices) / len(unit_prices), 4) if unit_prices else 0
+        return self.calculate_unitprice(pe_list)
 
     def calculate_oi_ranges(self, spot, strike_step=50):
         """
@@ -139,7 +148,10 @@ class OICalculator:
             'c_l2': spot + range_width,
 
             # Premium metrics
-            'Premium': ce_l1_avg_price - pe_l1_avg_price,
+            'ce_pr_l1': self.calculate_ce_unit_premium(spot, ce_l1_data),
+            'pe_pr_l1': self.calculate_pe_unit_premium(spot, pe_l1_data),
+            'ce_pr_l2': self.calculate_ce_unit_premium(spot, ce_l2_data),
+            'pe_pr_l2': self.calculate_pe_unit_premium(spot, pe_l2_data),
 
             # Cumulative OI
             'ce_oi_l1': ce_oi_sum_l1,

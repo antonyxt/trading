@@ -34,7 +34,7 @@ class OI_Monitor(QMainWindow):
 
     fetch_request = pyqtSignal()
 
-    def __init__(self):
+    def __init__(self, expiryDate=None):
 
         super().__init__()
 
@@ -46,7 +46,13 @@ class OI_Monitor(QMainWindow):
 
         payload = nse_optionchain_scrapper(self.symbol)
 
-        self.expiryDate = payload['expiryDates'][0]
+        if expiryDate is None:
+            self.expiryDate = payload['expiryDates'][0]
+            self.storagePath = Path(Config.OC_DIR) / "now"
+        else:
+            self.expiryDate = expiryDate
+            self.storagePath = Path(Config.OC_DIR) / expiryDate
+
 
         self.setWindowTitle(
             f"{self.symbol} Option Chain - OI Monitor "
@@ -62,19 +68,15 @@ class OI_Monitor(QMainWindow):
         self.nse_client = NSEClient()
         self.oi_calculator = OICalculator()
 
-        self.storagePath = Path(Config.OC_DIR) / "now"
-
-        self.history_file = (
-            self.storagePath /
-            f"{self.symbol.lower()}_oi_history.csv"
-        )
-
         self.storage = DataStorage(
             storage_path=self.storagePath,
-            history_file=self.history_file
+            history_file=self.getHistoryFilePath()
         )
 
-        self.history = self.storage.load_history()
+        if expiryDate is None:
+            self.history = self.storage.load_history()
+        else:
+            self.history = self.regenerateHistoryFile()
 
         # -----------------------------
         # Worker Thread
@@ -111,13 +113,34 @@ class OI_Monitor(QMainWindow):
         # Initialize UI
         # -----------------------------
 
-        self.init()
+        self.init(expiryDate is None)
 
+    def regenerateHistoryFile(self):
+        """
+        Regenerate the history file for the current expiry date.
+        """
+        history = pd.DataFrame()
+        list_of_files = self.storage.getOptionChainFiles(self.symbol)
+        for file in list_of_files:
+            try:
+                df = pd.read_csv(file)
+                snapshot = self.oi_calculator.calculate(df)
+                if snapshot is not None:
+                    history = pd.concat(
+                        [history, pd.DataFrame([snapshot])],
+                        ignore_index=True
+                    )
+            except Exception as e:
+                print(f"Error processing file {file}: {e}")
+        return history
+    
+    def getHistoryFilePath(self):
+        return self.storagePath / f"{self.symbol.lower()}_oi_history.csv"
     # =================================
     # UI Initialization
     # =================================
 
-    def init(self):
+    def init(self, addTimer=True):
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -198,8 +221,8 @@ class OI_Monitor(QMainWindow):
         self.timer.timeout.connect(
             self.on_timer_timeout
         )
-
-        self.schedule_next_refresh()
+        if addTimer:
+            self.schedule_next_refresh()
 
         # -----------------------------
         # Load Existing History

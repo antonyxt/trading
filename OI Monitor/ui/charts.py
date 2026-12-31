@@ -130,6 +130,13 @@ class ChartManager:
         "spot": ("#FFFFFF", Qt.PenStyle.SolidLine),
     }
 
+    OI_STYLES_MOMENTUM = {
+        "ce_oi_l1": ("#3987E8", Qt.PenStyle.SolidLine),
+        "ce_oi_l2": ("#3987E8", Qt.PenStyle.DashLine),
+        "pe_oi_l1": ("#F39C38", Qt.PenStyle.SolidLine),
+        "pe_oi_l2": ("#F39C38", Qt.PenStyle.DashLine),
+    }
+
     OI_STYLES = {
         "ce_oi_l1": ("#3987E8", Qt.PenStyle.SolidLine),
         "ce_oi_l2": ("#3987E8", Qt.PenStyle.DashLine),
@@ -137,6 +144,12 @@ class ChartManager:
         "pe_oi_l2": ("#F39C38", Qt.PenStyle.DashLine),
     }
 
+    PR_OI_STYLES = {
+        "ce_pr_l1": ("#3987E8", Qt.PenStyle.SolidLine),
+        "ce_pr_l2": ("#3987E8", Qt.PenStyle.DashLine),
+        "pe_pr_l1": ("#F39C38", Qt.PenStyle.SolidLine),
+        "pe_pr_l2": ("#F39C38", Qt.PenStyle.DashLine),
+    }
     PRICE_COLUMNS = [
         "p_l1", "c_l1",
         "p_l2", "c_l2",
@@ -146,6 +159,11 @@ class ChartManager:
     OI_COLUMNS = [
         "ce_oi_l1", "pe_oi_l1",
         "ce_oi_l2", "pe_oi_l2"
+    ]
+
+    PR_OI_COLUMNS = [
+        "ce_pr_l1", "pe_pr_l1",
+        "ce_pr_l2", "pe_pr_l2"
     ]
 
     def __init__(self, history_table, parent=None):
@@ -335,16 +353,15 @@ class ChartManager:
     def _plot_oi_momentum(self, history, timestamps):
 
         data = (
-            history[self.OI_COLUMNS]
+            history[self.PR_OI_COLUMNS]
             .astype(float)
-            .pct_change(fill_method=None) * 100
         )
 
         self.plot_series(
             chart=self.momentum_chart,
             timestamps=timestamps,
             data=data,
-            styles=self.OI_STYLES
+            styles=self.PR_OI_STYLES
         )
 
     # --------------------------------------------------
