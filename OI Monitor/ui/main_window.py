@@ -1,4 +1,6 @@
 
+from zoneinfo import ZoneInfo
+
 import pandas as pd
 
 import time as pytime
@@ -124,7 +126,10 @@ class OI_Monitor(QMainWindow):
         for file in list_of_files:
             try:
                 df = pd.read_csv(file)
-                snapshot = self.oi_calculator.calculate(df)
+                timestamp = datetime.strptime(
+                    file.stem[:11], "%y%m%d_%H%M"
+                ).replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+                snapshot = self.oi_calculator.calculate(df, timestamp)
                 if snapshot is not None:
                     history = pd.concat(
                         [history, pd.DataFrame([snapshot])],
@@ -176,7 +181,7 @@ class OI_Monitor(QMainWindow):
         self.interval_combo = QComboBox()
 
         self.interval_combo.addItems(
-            ["1", "2", "3", "4", "5"]
+            ["1", "2", "3", "4", "5", "-1"]
         )
 
         self.interval_combo.setCurrentText("1")
@@ -250,6 +255,9 @@ class OI_Monitor(QMainWindow):
             self.interval_combo.currentText()
         )
 
+        if interval == -1:
+            return
+        
         next_minute = (
             (now.minute // interval) + 1
         ) * interval
@@ -335,11 +343,14 @@ class OI_Monitor(QMainWindow):
 
     def on_fetch_complete(self, df):
 
+
         self._fetch_in_progress = False
         
         try:
             start = pytime.perf_counter()
-            snapshot = self.oi_calculator.calculate(df)
+            
+            timestamp = datetime.now(ZoneInfo("Asia/Kolkata"))
+            snapshot = self.oi_calculator.calculate(df, timestamp)
             print(f"oi_calculator: {pytime.perf_counter() - start:.3f}")
             if snapshot is not None:
 

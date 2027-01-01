@@ -1,7 +1,4 @@
 
-from datetime import datetime
-from zoneinfo import ZoneInfo
-
 import numpy as np
 
 
@@ -92,7 +89,7 @@ class OICalculator:
             "PE_L2": pe_l2
         }
 
-    def calculate(self, df):
+    def calculate(self, df, timestamp):
 
         if df is None or df.empty:
             return None
@@ -137,7 +134,7 @@ class OICalculator:
         range_width = ce_l1_avg_price + pe_l1_avg_price
 
         snapshot = {
-            'timestamp': datetime.now(ZoneInfo("Asia/Kolkata")),
+            'timestamp': timestamp, #datetime.now(ZoneInfo("Asia/Kolkata")),
             'spot': spot,
             'atm': atm,
 

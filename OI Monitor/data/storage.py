@@ -18,7 +18,7 @@ class DataStorage:
         """
         files = [f for f in self.storage_path.glob(f"*_{self.get_opchain_chain_postfix(symbol)}") if f.is_file()]
         sorted_files = sorted(files, key=lambda f: f.name)
-  
+        print("\n".join(f.name for f in sorted_files))
         return sorted_files
 
     def load_history(self):
